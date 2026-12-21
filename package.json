@@ -1,0 +1,16 @@
+{
+  "name": "incident-portal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node private/play.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/barlow-condensed": "^5.0.0",
+    "@fontsource/courier-prime": "^5.0.0",
+    "@fontsource/jost": "^5.0.0",
+    "@fontsource/zilla-slab": "^5.0.0",
+    "qrcode": "^1.5.4"
+  }
+}
