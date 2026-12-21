@@ -59,7 +59,7 @@ async function bundle(preview) {
     }
     out.stages[n] = await lock([n === 1 ? 'START' : norm(X.qr[n])], null, { html: st.html, ...inner });
   }
-  out.final = await lock([C.stages.map(s => s.reward.piece).join('')], null, C.final);
+  if (preview || !missing.some(m => m.n === 12)) out.final = await lock([C.stages.map(s => s.reward.piece).join('')], null, C.final);
   out.release = await lock([norm(X.release)], null, { ok: 1 });
   const font = (pkg, fam, w) => `@font-face{font-family:"${fam}";font-weight:${w};font-display:swap;src:url(data:font/woff2;base64,${b64(readFileSync(at(`node_modules/@fontsource/${pkg}/files/${pkg}-latin-${w}-normal.woff2`)))})}`;
   const fonts = [['jost', 'Jost', 400], ['jost', 'Jost', 600], ['jost', 'Jost', 700], ['zilla-slab', 'Zilla Slab', 400], ['zilla-slab', 'Zilla Slab', 700], ['barlow-condensed', 'Barlow Condensed', 600], ['courier-prime', 'Courier Prime', 400]].map(a => font(...a)).join('\n');
@@ -86,7 +86,7 @@ writeFileSync(at('private/cards.html'), `<!DOCTYPE html><meta charset="utf-8"><t
 <section><h1>Answer sheet, for your eyes only</h1><p>Release code, if he locks himself out: <b>${X.release}</b>. Lockouts last ${live.C.lockHours} hours.</p>
 <table><tr><th>#</th><th>Answer</th><th>Piece</th><th>Where the note goes</th></tr>${live.C.stages.map(s => `<tr><td>${s.n}</td><td>${live.missing.some(m => m.n === s.n && /answer|coordinates/i.test(m.what)) ? 'Not set yet' : live.answers[s.n].join(', then ')}</td><td><b>${s.reward.piece}</b></td><td>${live.C.hiding[s.n]}</td></tr>`).join('')}</table>
 <h2>Reading order</h2><p>${live.C.final.rows.map(r => r.join(' ')).join(' / ')} spells <b>${live.C.final.rows.map(r => r.map(k => live.C.stages[k - 1].reward.piece).join('')).join(' ')}</b></p>
-<h2>Still needed</h2><ul>${prev.missing.map(m => `<li>Puzzle ${m.n}: ${m.what}</li>`).join('')}</ul></section>`);
+<h2>Still needed</h2><ul>${prev.missing.map(m => `<li>${m.n > 11 ? 'Ending' : 'Puzzle ' + m.n}: ${m.what}</li>`).join('')}</ul></section>`);
 
 console.log(`docs/index.html ${(live.html.length / 1024).toFixed(0)} KB, open stages: ${Object.keys(JSON.parse(JSON.stringify(live.C.stages.filter(s => !live.missing.some(m => m.n === s.n)).map(s => s.n)))).length} of 11`);
-for (const m of prev.missing) console.log(`  needed, puzzle ${m.n}: ${m.what}`);
+for (const m of prev.missing) console.log(`  needed, ${m.n > 11 ? 'ending' : 'puzzle ' + m.n}: ${m.what}`);

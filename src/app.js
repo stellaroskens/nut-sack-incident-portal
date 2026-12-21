@@ -220,10 +220,10 @@ async function master(my) {
   const n = Object.values(S.slots).filter(Boolean).length;
   let fin = null;
   // The eleven pieces are themselves the key, so order of play doesn't matter.
-  if (n === 11) fin = (await tryLock(H.final, Array.from({ length: 11 }, (_, i) => S.slots[i + 1]).join('')))?.open;
+  if (n === 11 && H.final) fin = (await tryLock(H.final, Array.from({ length: 11 }, (_, i) => S.slots[i + 1]).join('')))?.open;
   if (my !== turn) return;
   paint(fin ? 'final' : 'home', `<h1>${fin ? 'Final clearance' : 'The Master Key'}</h1>
-    ${fin ? '' : '<p>Every solved puzzle earns one piece. Record each exactly where it belongs.</p><p class="mut">Eleven pieces. No rearranging. No guessing ahead. When the time comes, you’ll be told what to do with them.</p>'}${n === 11 && !fin ? '<p class="msg">All eleven are in, but at least one isn’t what you earned. Open your case files and compare.</p>' : ''}
+    ${fin ? '' : '<p>Every solved puzzle earns one piece. Record each exactly where it belongs.</p><p class="mut">Eleven pieces. No rearranging. No guessing ahead. When the time comes, you’ll be told what to do with them.</p>'}${n === 11 && !fin && H.final ? '<p class="msg">All eleven are in, but at least one isn’t what you earned. Open your case files and compare.</p>' : ''}
     <div id="final"></div>
     <section class="panel"><h2>${n} of 11 pieces</h2><div class="bar"><i style="width:${n / 11 * 100}%"></i></div></section>
     <section class="panel"><div class="slots">${Array.from({ length: 11 }, (_, i) => `<label for="slot-${i + 1}">${i + 1}<input id="slot-${i + 1}" data-n="${i + 1}" maxlength="1" autocomplete="off" autocapitalize="characters" class="${S.slots[i + 1] ? 'got' : ''}" value="${esc(S.slots[i + 1] || '')}"></label>`).join('')}</div>
