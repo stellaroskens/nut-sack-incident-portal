@@ -9,8 +9,8 @@
   "devDependencies": {
     "@fontsource/barlow-condensed": "^5.0.0",
     "@fontsource/courier-prime": "^5.0.0",
-    "@fontsource/jost": "^5.0.0",
-    "@fontsource/zilla-slab": "^5.0.0",
+    "@fontsource/libre-baskerville": "^5.3.1",
+    "@fontsource/libre-franklin": "^5.3.1",
     "qrcode": "^1.5.4"
   }
 }

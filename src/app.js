@@ -9,7 +9,7 @@ const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const norm = s => String(s).normalize('NFKD').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /* ---- progress, kept on this phone ---- */
-const blank = () => ({ qr: {}, solved: {}, stage: {}, slots: {}, miss: {}, until: {}, hints: {} });
+const blank = () => ({ qr: {}, solved: {}, stage: {}, slots: {}, miss: {}, until: {}, hints: {}, help: {}, said: {}, when: {} });
 let S = blank();
 try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} count(); };
@@ -75,14 +75,13 @@ async function route() {
 /* ---- welcome ---- */
 function home() {
   const last = Math.max(0, ...Object.keys(S.solved).map(Number));
-  paint('home', H.welcome + `<p><a class="btn wide" href="#1">${last ? 'Back to puzzle 1' : 'Begin the hunt'}</a></p>
-    <p><a class="btn wide" style="background:none;border:1px solid var(--line);color:var(--ink)" href="#key">Open the Master Key</a></p>`);
+  paint('home', H.welcome.replace('<!--begin-->', `<p class="go2"><a class="btn" href="#1">${last ? 'Back to puzzle 1' : 'Begin the hunt'}</a><a class="btn quiet" href="#key">Open the Master Key</a></p>`));
 }
 
 /* ---- one puzzle, one page ---- */
 async function stage(n, my) {
   const lock = H.stages[n];
-  const no = `<p class="no">Puzzle ${n} of 11</p>`;
+  const no = `<p class="no" aria-label="Puzzle ${n} of 11">${String(n).padStart(2, '0')}</p>`;
   if (!lock) return paint('s' + n, no + `<h1>Not open yet</h1><p>This part of the hunt is still being set. Come back to it.</p>`);
   let page = null;
   if (n === 1 || S.qr[n]) {
@@ -91,8 +90,8 @@ async function stage(n, my) {
     if (my !== turn) return;
   }
   if (page) return puzzle(n, page, my);
-  paint('home', no + `<h1>You have to find this one</h1><p>Scan the code on note ${n}, or type the letters printed under it.</p>
-    <form id="gate"><label for="gate-code">Note code</label><input id="gate-code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+  paint('home', no + `<h1>You have to find this one</h1><p class="lede">Scan the code on note ${n}, or type the letters printed under it.</p>
+    <form id="gate" class="panel narrow"><label for="gate-code">Note code</label><input id="gate-code" autocomplete="off" autocapitalize="characters" spellcheck="false">
     <p class="msg" id="gate-msg"></p><button class="wide">Unlock</button></form>`);
   $('#gate').onsubmit = async e => {
     e.preventDefault();
@@ -107,18 +106,18 @@ async function stage(n, my) {
 
 /* A page is a list of parts. Most have one; a part's lock reveals the next part, and the last reveals the reward. */
 async function puzzle(n, page, my) {
-  const no = `<p class="no">Puzzle ${n} of 11</p>`;
-  paint('s' + n, no + page.html + '<div id="part"></div><div id="done"></div>');
+  const no = `<p class="no" aria-label="Puzzle ${n} of 11">${String(n).padStart(2, '0')}</p>`;
+  paint('s' + n + (page.solo ? ' solo' : ''), no + page.html + '<div id="part"></div><div id="done"></div>');
   steps();
   let part = page.part, i = 0;
-  const saved = S.solved[n] || S.stage[n] || [];
+  const saved = S.solved[n] || S.stage[n] || [], said = S.said[n] || [];
   while (part) {
     const el = document.createElement('div');
     $('#part').append(el);
     let got = null;
     if (saved[i]) got = (await tryLock(part.lock, saved[i]))?.open;
     if (my !== turn) return;
-    if (got) { el.innerHTML = part.html; }
+    if (got) { done1(el, part, said[i] || saved[i]); }
     else got = await ask(n, part, el, my, i);
     if (my !== turn) return;
     i++;
@@ -126,27 +125,32 @@ async function puzzle(n, page, my) {
     part = got.part;
   }
 }
+// A finished step keeps its clue and the answer he gave: a later puzzle sends him back for them.
+function done1(el, part, said) { el.className = 'part was'; el.innerHTML = `${part.html}<p class="said">You answered <b>${esc(said)}</b></p>`; }
 
 const MISSES = 3;
 function ask(n, part, el, my, i) {
   return new Promise(done => {
     const id = n + '.' + i;
-    el.innerHTML = part.html + `<form class="panel"><label for="answer">${part.label}</label>
+    el.className = 'part' + (part.html ? '' : ' bare');
+    el.innerHTML = `${part.html ? `<div class="clue">${part.html}</div>` : ''}<div class="reply"><form class="panel"><label for="answer">${part.label}</label>
       <input id="answer" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${part.placeholder || 'Your answer'}">
       <p class="msg" id="msg" role="alert"></p><button class="wide">${part.button || 'Submit'}</button><p class="tries"></p></form>
-      <div id="hints"></div>`;
+      <div id="hints"></div></div>`;
     const form = $('form', el), input = $('#answer', el), msg = $('#msg', el), btn = $('button', form);
     const left = () => MISSES - (S.miss[id] || 0);
-    const dots = () => { $('.tries', el).innerHTML = Array.from({ length: MISSES }, (_, k) => `<i class="${k < left() ? '' : 'off'}"></i>`).join('') + `<span>${left()} ${left() === 1 ? 'try' : 'tries'} left</span>`; };
+    const dots = () => { $('.tries', el).innerHTML = Array.from({ length: MISSES }, (_, k) => part.heads ? `<img class="${k < left() ? '' : 'off'}" src="${part.heads[k]}" alt="">` : `<i class="${k < left() ? '' : 'off'}"></i>`).join('') + `<span>${left()} ${left() === 1 ? 'try' : 'tries'} left</span>`; };
+    // Hints only open once a third miss has sealed the puzzle, and he has to ask for each one.
     const hints = () => {
       const box = $('#hints', el), shown = S.hints[id] || 0, list = part.hints || [];
+      if (!S.help[id]) return;
       box.innerHTML = list.slice(0, shown).map(h => `<div class="hint">${h}</div>`).join('') +
-        (shown < list.length ? `<button class="quiet" type="button">${shown ? 'I need another hint' : 'I need a hint'}</button>` : '');
+        (shown < list.length ? `<button class="quiet" type="button">${shown ? 'Need another hint?' : 'Need a hint?'}</button>` : '');
       const b = $('button', box);
       if (b) b.onclick = () => { S.hints[id] = shown + 1; save(); hints(); };
     };
     const sealed = () => {
-      form.hidden = true;
+      form.hidden = true; S.help[id] = true; save(); hints();
       const box = document.createElement('div');
       box.className = 'panel';
       box.innerHTML = `<h2>${part.sealed || 'Locked out'}</h2><p>That was three. You can try this one again in</p><p class="count" role="timer"></p><p>Every other puzzle is still open.</p>
@@ -176,18 +180,19 @@ function ask(n, part, el, my, i) {
       const got = await tryLock(part.lock, a);
       btn.disabled = false;
       if (my !== turn) return;
-      if (got?.near) { msg.textContent = got.near; return; }
+      if (got?.near) { msg.className = 'msg near'; msg.textContent = got.near; return; }
       if (got?.open) {
         (S.stage[n] ||= [])[i] = a;
-        if (got.open.reward) S.solved[n] = S.stage[n];
-        save(); el.innerHTML = part.html; steps();
+        (S.said[n] ||= [])[i] = input.value.trim();
+        if (got.open.reward) { S.solved[n] = S.stage[n]; S.when[n] ||= Date.now(); }
+        save(); done1(el, part, input.value.trim()); steps();
         $('#say').textContent = 'Correct';
         return done(got.open);
       }
       S.miss[id] = (S.miss[id] || 0) + 1;
       form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake');
       if (left() <= 0) { S.until[id] = Date.now() + H.lockHours * 3600000; save(); sealed(); }
-      else { save(); msg.textContent = part.wrong || 'No. Look again.'; dots(); input.select(); }
+      else { save(); msg.className = 'msg wrong'; msg.innerHTML = `${part.wrongTitle ? `<strong>${part.wrongTitle}</strong>` : ''}${part.wrong || 'No. Look again.'}`; dots(); input.select(); }
     };
     dots(); hints();
     if (S.until[id]) sealed();
@@ -202,7 +207,10 @@ function reward(n, r) {
   el.innerHTML = `<section class="panel win"><h2 tabindex="-1">${r.title}</h2>${r.html || ''}
     <div class="piece"><b>${esc(r.piece)}</b><p>This is piece ${n}. It’s already in slot ${n} of your <a href="#key">Master Key</a>.</p></div></section>
     ${r.next ? `<section class="panel riddle"><h2>Where to look next</h2>${r.next}</section>` : ''}
-    ${r.next && Object.keys(S.solved).length < 11 ? '' : '<p><a class="btn wide" href="#key">Open the Master Key</a></p>'}`;
+    ${r.link ? `<p class="onward"><a class="btn" href="#2.${esc(norm(r.link))}">Next puzzle</a></p>` : ''}
+    ${(r.next || r.link) && Object.keys(S.solved).length < 11 ? '' : '<p class="onward"><a class="btn" href="#key">Open the Master Key</a></p>'}`;
+  const d = $('[data-when]', el);
+  if (d) d.textContent = new Date(S.when[n] || Date.now()).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
   if (fresh) $('h2', el).focus();
 }
 
@@ -222,11 +230,11 @@ async function master(my) {
   // The eleven pieces are themselves the key, so order of play doesn't matter.
   if (n === 11 && H.final) fin = (await tryLock(H.final, Array.from({ length: 11 }, (_, i) => S.slots[i + 1]).join('')))?.open;
   if (my !== turn) return;
-  paint(fin ? 'final' : 'home', `<h1>${fin ? 'Final clearance' : 'The Master Key'}</h1>
-    ${fin ? '' : '<p>Every solved puzzle earns one piece. Record each exactly where it belongs.</p><p class="mut">Eleven pieces. No rearranging. No guessing ahead. When the time comes, you’ll be told what to do with them.</p>'}${n === 11 && !fin && H.final ? '<p class="msg">All eleven are in, but at least one isn’t what you earned. Open your case files and compare.</p>' : ''}
+  paint(fin ? 'final' : 'key', `<div class="keyhead"><p class="tag">Restricted archive // Personal clearance only</p><h1>${fin ? 'Final clearance' : 'The Master Key'}</h1>
+    ${fin ? '' : '<p>Every solved puzzle earns one piece. Record each exactly where it belongs.</p><p class="mut">Eleven pieces. No rearranging. No guessing ahead. When the time comes, you’ll be told what to do with them.</p>'}${n === 11 && !fin && H.final ? '<p class="msg">All eleven are in, but at least one isn’t what you earned. Open your case files and compare.</p>' : ''}</div>
     <div id="final"></div>
-    <section class="panel"><h2>${n} of 11 pieces</h2><div class="bar"><i style="width:${n / 11 * 100}%"></i></div></section>
-    <section class="panel"><div class="slots">${Array.from({ length: 11 }, (_, i) => `<label for="slot-${i + 1}">${i + 1}<input id="slot-${i + 1}" data-n="${i + 1}" maxlength="1" autocomplete="off" autocapitalize="characters" class="${S.slots[i + 1] ? 'got' : ''}" value="${esc(S.slots[i + 1] || '')}"></label>`).join('')}</div>
+    <section class="panel"><p class="row"><span>Key assembly progress</span><b>${n} / 11</b></p><div class="bar"><i style="width:${n / 11 * 100}%"></i></div></section>
+    <section class="panel"><h2>Key assembly</h2><p class="mut">One character per numbered position.</p><div class="slots">${Array.from({ length: 11 }, (_, i) => `<label for="slot-${i + 1}">${String(i + 1).padStart(2, '0')}<input id="slot-${i + 1}" data-n="${i + 1}" maxlength="1" autocomplete="off" autocapitalize="characters" class="${S.slots[i + 1] ? 'got' : ''}" value="${esc(S.slots[i + 1] || '')}"></label>`).join('')}</div>
     <p class="mut" style="margin:16px 0 0">Pieces land here on their own. If one is missing, type it in.</p></section>
     <section class="panel"><h2>Case files</h2><p class="mut">Every note you’ve found stays open, solved or not.</p><div class="files">${Array.from({ length: 11 }, (_, i) => i + 1).filter(k => k === 1 || S.qr[k]).map(k => `<a class="btn ${S.solved[k] ? '' : 'todo'}" href="#${k}">${k}${S.solved[k] ? ' solved' : ' open'}</a>`).join('')}</div></section>`);
   const draw = () => {
@@ -240,13 +248,13 @@ async function master(my) {
       el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
       S.slots[el.dataset.n] = el.value; el.classList.toggle('got', !!el.value); save(); draw();
       const c = Object.values(S.slots).filter(Boolean).length;
-      $('.bar i').style.width = c / 11 * 100 + '%'; $('.bar').previousElementSibling.textContent = c + ' of 11 pieces';
+      $('.bar i').style.width = c / 11 * 100 + '%'; $('.row b').textContent = c + ' / 11';
       if (c === 11) route();
     };
   });
 }
 
-/* ---- Stella's preview bar. Never present in the published hunt. ---- */
+/* ---- the host's preview bar. Never present in the published hunt. ---- */
 function host() {
   let bar = $('#host');
   if (!bar) { bar = document.createElement('div'); bar.id = 'host'; document.body.append(bar); }
@@ -256,7 +264,7 @@ function host() {
     ${n ? '<button id="solve">Solve it</button>' : ''}<button id="wipe">Start over</button>`;
   $('#jump').value = n || (h === 'key' ? 'key' : 'home');
   $('#jump').onchange = e => { go(e.target.value); };
-  if (n) $('#solve').onclick = () => { S.solved[n] = S.stage[n] = P.answers[n].map(norm); save(); route(); };
+  if (n) $('#solve').onclick = () => { S.solved[n] = S.stage[n] = P.answers[n].map(norm); S.said[n] = P.answers[n]; S.when[n] ||= Date.now(); save(); route(); };
   $('#wipe').onclick = () => { S = blank(); arm(); save(); go('home'); };
 }
 const arm = () => { for (let n = 1; n <= 11; n++) S.qr[n] = norm(P.qr[n]); };
